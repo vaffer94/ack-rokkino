@@ -282,6 +282,16 @@ Da fare eventualmente DOPO il trasloco, a sistema stabile.
      esposto in chiaro su internet senza HTTPS.
 
 ### Altre idee parcheggiate
+- **Sensori finestra WiFi (VeftBltrem, set da 4) → promemoria finestra
+  "vero"**: sono WiFi, non Zigbee, quindi la chiavetta non li vede. Strada
+  possibile se l'app è basata su Tuya (Smart Life / Tuya Smart): account
+  sviluppatore gratuito su iot.tuya.com collegato all'app, il Pi interroga
+  il cloud Tuya ogni ~1 min con `tinytuya` (chiavi in `server/.env`), e il
+  promemoria "chiudi la finestra" usa lo stato reale aperta/chiusa invece di
+  indovinarlo dalle temperature. Limiti: dipende da internet e dai server
+  Tuya; la trial del portale va rinnovata ogni 6 mesi (aggiungere un avviso
+  Telegram se i dati smettono di arrivare). Alexa invece non espone lo stato
+  dei sensori: da lì non si può leggere.
 - **Pressione e UV nel server**: lo shield ENV li misura già (vanno su SD e
   ThingSpeak) ma non sono nel POST al server → aggiungere campo al JSON,
   colonna nel DB e grafico. La pressione anticipa i cambi di tempo.

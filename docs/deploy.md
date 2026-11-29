@@ -78,15 +78,18 @@ Da fare una volta sola:
    essere su GitHub (commit + push dal Mac); poi sul Pi:
    ```bash
    cd ~/ack-rokkino
+   git status                     # deve dire "working tree clean"
    git fetch
    git checkout <branch-o-main>   # il branch con il codice della serra
    git pull
    cd server
-   docker compose up --build -d
+   docker compose up --build -d   # la prima volta ci mette qualche minuto
+   docker ps                      # devono esserci 3 righe "Up"
    ```
-   Il file `.env` non è in git, quindi `checkout` e `pull` non lo toccano.
-   Controlla con `docker ps` che ci siano 3 container `Up` (sensors,
-   mosquitto, zigbee2mqtt).
+   - Se `git status` elenca file modificati, fermati: sul Pi non si modifica
+     niente a mano (vedi Troubleshooting).
+   - Il file `.env` non è in git, quindi `checkout` e `pull` non lo toccano.
+   - Le 3 righe "Up" di `docker ps` sono: sensors, mosquitto, zigbee2mqtt.
 5. **Abbina il sensore**:
    - apri `http://192.168.0.182:8080` (interfaccia di Zigbee2MQTT,
      raggiungibile anche via Tailscale);
