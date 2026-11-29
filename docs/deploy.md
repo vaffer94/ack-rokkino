@@ -48,6 +48,62 @@ curl -X POST http://127.0.0.1:5001/api/sensors \
   -d '{"temperature": 25.0, "humidity": 45, "gas": 900, "lux": 100, "alarm_state": 1}'
 ```
 
+## Sensore serra Zigbee: prima installazione
+
+Il termometro della serra (Sonoff IP65 con display) parla Zigbee con la
+chiavetta **Sonoff ZBDongle-P** attaccata al Raspberry. Sul Pi girano due
+container in più, avviati dallo stesso `docker compose`:
+- **zigbee2mqtt**, che parla con la chiavetta;
+- **mosquitto**, che passa i messaggi all'app.
+
+Da fare una volta sola:
+
+1. **Collega la chiavetta** al Raspberry, meglio con una **prolunga USB** di
+   1-2 m e in una **porta USB nera (USB 2)**: le porte blu (USB 3) disturbano
+   il segnale Zigbee. Mettila il più possibile verso la serra, per esempio
+   vicino a una finestra.
+2. Dalla shell del Pi (Connect o SSH) trova il nome stabile della chiavetta:
+   ```bash
+   ls /dev/serial/by-id/
+   ```
+   Deve comparire una riga tipo `usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_...-if00-port0`.
+3. Aggiungilo a `server/.env`:
+   ```bash
+   cd ~/ack-rokkino/server
+   nano .env
+   # aggiungi in fondo una riga (con il nome trovato al punto 2):
+   # ZIGBEE_SERIAL_PORT=/dev/serial/by-id/usb-ITead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_...-if00-port0
+   ```
+4. Porta il codice sul Raspberry e avvia tutto. Prima le modifiche devono
+   essere su GitHub (commit + push dal Mac); poi sul Pi:
+   ```bash
+   cd ~/ack-rokkino
+   git fetch
+   git checkout <branch-o-main>   # il branch con il codice della serra
+   git pull
+   cd server
+   docker compose up --build -d
+   ```
+   Il file `.env` non è in git, quindi `checkout` e `pull` non lo toccano.
+   Controlla con `docker ps` che ci siano 3 container `Up` (sensors,
+   mosquitto, zigbee2mqtt).
+5. **Abbina il sensore**:
+   - apri `http://192.168.0.182:8080` (interfaccia di Zigbee2MQTT,
+     raggiungibile anche via Tailscale);
+   - premi **"Permit join (All)"** in alto;
+   - sul sensore **tieni premuto il tasto per ~5 secondi**, finché l'icona del
+     segnale sul display lampeggia;
+   - dopo qualche secondo il sensore compare nella lista dei dispositivi.
+6. **Rinominalo `serra`**: clic sul dispositivo → "Rename" (icona matita) →
+   scrivi `serra` → conferma. ⚠️ Il nome deve essere esattamente `serra`,
+   perché l'app ascolta i messaggi con quel nome.
+7. Controlla il **segnale** (colonna "LQI" o "linkquality"): sopra 50 va
+   bene. Se è sotto 30, avvicina la chiavetta alla serra. Se non basta,
+   aggiungi una presa smart Zigbee a metà strada: fa da ripetitore.
+
+Da lì in poi l'app salva un valore della serra **ogni 30 minuti**. Il primo
+compare nel grafico al massimo 30 minuti dopo l'abbinamento.
+
 ## Flusso normale: modifica al server (Python, template, CSS)
 
 ### 1. Sul Mac — modifica e prova in locale
@@ -137,6 +193,8 @@ sqlite3 ~/ack-rokkino/server/data/sensors.db "SELECT COUNT(*) FROM sensor_readin
 | Grafici vuoti dopo il deploy | normale se il DB è nuovo: si riempiono al primo POST (10 min) e al primo giro meteo (subito) |
 | Il rebuild fallisce per rete/pacchetti | riprovare; se persiste: `docker system prune` e di nuovo `docker compose up --build -d` |
 | `docker compose up` si rifiuta di partire lamentando `.env` | manca `server/.env` (vedi sezione Notifiche Telegram sopra): copiarlo da `.env.example` |
+| Grafico serra vuoto | `docker compose logs sensors \| grep serra`: se dice "nessun dato recente dal sensore", il sensore non trasmette da più di 3 ore (batteria? segnale? nome diverso da `serra` in Zigbee2MQTT?). `docker compose logs zigbee2mqtt` mostra se la chiavetta è stata trovata |
+| Il container zigbee2mqtt si riavvia di continuo | chiavetta non trovata: controllare `ZIGBEE_SERIAL_PORT` in `.env` con `ls /dev/serial/by-id/` |
 | Notifiche Telegram non arrivano | controllare `docker compose logs` per righe `[window_alert] ...`: se dicono "non configurati" mancano le credenziali in `.env`; se c'è un errore HTTP, controllare che token/chat_id siano corretti (rigenerare con `/newbot` e `getUpdates` se in dubbio) |
 
 ## Backup del database (consigliato ogni tanto)

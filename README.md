@@ -20,7 +20,8 @@ Documentazione:
 flowchart LR
     subgraph Casa
         A[Arduino MKR<br/>ENV shield + MQ2 + buzzer]
-        R[Raspberry Pi<br/>Docker: Flask + SQLite]
+        Z[Termometro serra<br/>Sonoff Zigbee IP65]
+        R[Raspberry Pi<br/>Docker: Flask + SQLite<br/>+ Zigbee2MQTT + Mosquitto]
         K[Kindle Paperwhite]
         B[Browser Mac / telefono]
     end
@@ -32,6 +33,7 @@ flowchart LR
     end
 
     A -- "HTTP POST ogni 10 min<br/>/api/sensors" --> R
+    Z -- "Zigbee → chiavetta ZBDongle-P<br/>(salvato ogni 30 min)" --> R
     A -- "ogni 20 s" --> TS
     A -- "su allarme gas" --> VM
     A -- "log CSV ogni 10 min" --> SD[(microSD)]
@@ -91,7 +93,7 @@ flowchart TD
 
 ## Notifiche Telegram (lato Raspberry)
 
-Due notifiche indipendenti, entrambe inviate da `window_alert.send_telegram_message`
+Tre notifiche indipendenti, tutte inviate da `window_alert.send_telegram_message`
 (`server/window_alert.py`), che richiede `TELEGRAM_BOT_TOKEN` e
 `TELEGRAM_CHAT_ID` in `server/.env` (vedi `.env.example`; se mancano, la
 funzione logga e non invia nulla, senza rompere `/api/sensors`):
@@ -115,6 +117,11 @@ funzione logga e non invia nulla, senza rompere `/api/sensors`):
      l'interna sale a sua volta su 3 letture consecutive;
    - torna a riposo dopo la notifica (una sola per apertura, niente spam), o
      comunque dopo 6 ore se il ciclo non si chiude mai.
+3. **Batteria del sensore serra scarica** (`greenhouse.check_battery`,
+   a ogni salvataggio della serra, ogni 30 min): sotto il 15% manda un avviso
+   una volta sola, e si riarma solo quando la batteria torna sopra il 30%
+   (pile cambiate). Lo stato è in memoria: dopo un riavvio del container,
+   con la batteria ancora bassa, l'avviso può arrivare di nuovo una volta.
 
 ## Componenti
 
@@ -125,6 +132,8 @@ funzione logga e non invia nulla, senza rompere `/api/sensors`):
 | `server/app.py` | App Flask: route web + API, avvio scheduler |
 | `server/db.py` | SQLite: schema, insert, query per periodo, media giornaliera pollini |
 | `server/weather.py` | Client Open-Meteo (meteo + pollini) + job APScheduler |
+| `server/greenhouse.py` | Sensore serra: ascolta `zigbee2mqtt/serra` via MQTT, salva l'ultimo valore ogni 30 min (non se più vecchio di 3 h); avviso Telegram con batteria sotto il 15% |
+| `server/mosquitto/mosquitto.conf` | Broker MQTT, solo rete interna Docker |
 | `server/window_alert.py` | Rilevazione "finestra aperta" + promemoria Telegram quando richiuderla |
 | `server/charts.py` | Grafici PNG con matplotlib per la pagina Kindle (b/n, e-ink) |
 | `server/templates/kindle.html` | Pagina statica per Kindle: no JS, `<meta refresh>` 10 min |
@@ -141,6 +150,7 @@ in fase di visualizzazione.
 - **sensor_readings**: `id, timestamp, temperature, humidity, gas (MQ2 grezzo), lux, alarm_state (0/1, "almeno un allarme negli ultimi 10 min")`
 - **weather_readings**: `id, timestamp, temperature, humidity, description (it)`
 - **pollen_readings**: `id, timestamp, grass, birch, alder, mugwort, olive, ragweed` (grani/m³, specie CAMS)
+- **greenhouse_readings**: `id, timestamp, temperature, humidity, battery (%)` (sensore serra, una riga ogni 30 min)
 - **window_events**: `id, timestamp, event` (`opened` / `closed_notified` / `expired`) — stato del promemoria "chiudi la finestra", vedi sotto
 
 Il DB vive fuori dal container (volume `./data:/app/data`): sopravvive a
@@ -153,9 +163,9 @@ rebuild e riavvii. Nessuna retention: i dati si accumulano indefinitamente.
 | `POST /api/sensors` | Riceve il JSON dall'Arduino, valida i 5 campi, salva con timestamp corrente |
 | `GET /kindle` | Pagina e-ink: tabelle valori attuali + 5 grafici PNG |
 | `GET /dashboard` | Dashboard interattiva Chart.js |
-| `GET /api/data?period=today\|week\|month` | JSON per la dashboard (sensori + meteo, downsampling a ~500 punti; pollini sempre media giornaliera 15 gg) |
-| `GET /api/latest?limit=15` | JSON con le ultime N letture grezze (sensori + meteo), senza downsampling — alimenta le tabelle "Ultimi dati registrati" della dashboard |
-| `GET /chart/<metric>.png` | PNG per il Kindle; `metric` = `temperature`, `humidity`, `gas`, `lux`, `pollen` |
+| `GET /api/data?period=today\|week\|month` | JSON per la dashboard (sensori + meteo + serra, downsampling a ~500 punti; pollini sempre media giornaliera 15 gg) |
+| `GET /api/latest?limit=15` | JSON con le ultime N letture grezze (sensori + meteo + serra), senza downsampling — alimenta le tabelle "Ultimi dati registrati" della dashboard |
+| `GET /chart/<metric>.png` | PNG per il Kindle; `metric` = `temperature`, `humidity`, `gas`, `lux`, `pollen`, `greenhouse` |
 
 ## Scelte tecniche principali
 
@@ -179,6 +189,11 @@ rebuild e riavvii. Nessuna retention: i dati si accumulano indefinitamente.
   calendario (ogni 2 e ogni 6 giorni) invece che per densità di punti.
   **Nota**: la densità su mobile non è ancora considerata soddisfacente da
   Vania, da rivedere ulteriormente (vedi `noteVF.md`).
+- **Serra via Zigbee2MQTT + MQTT** (non sull'Arduino): la chiavetta Zigbee sta
+  sul Raspberry e Zigbee2MQTT è il modo standard per leggere sensori
+  commerciali. È configurato con variabili d'ambiente in `docker-compose.yml`;
+  i suoi dati (abbinamenti e chiave della rete Zigbee) stanno in
+  `server/zigbee2mqtt/`, che è gitignorata.
 - **Segreti fuori da git**: tutto ciò che è sensibile sta in
   `arduino_secrets.h` e in `server/.env` (entrambi gitignorati ovunque); nel
   repo ci sono solo i rispettivi template (`.example`).

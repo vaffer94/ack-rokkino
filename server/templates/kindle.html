@@ -39,6 +39,11 @@
 <p>Nessun dato dai sensori oggi.</p>
 {% endif %}
 
+{# fuori dal blocco sopra: la serra si vede anche se l'Arduino è muto #}
+{% if greenhouse %}
+<p><b>Serra:</b> {{ "%.1f"|format(greenhouse.temperature) }} &deg;C, {{ "%.0f"|format(greenhouse.humidity) }} % <span class="updated">(lettura delle {{ greenhouse_time }})</span></p>
+{% endif %}
+
 <table class="layout">
 <tr>
   <td><img src="/chart/temperature.png?t={{ cache_ts }}" alt="temperatura" width="350" height="220"></td>
@@ -50,6 +55,7 @@
 </tr>
 <tr>
   <td><img src="/chart/pollen.png?t={{ cache_ts }}" alt="pollini" width="350" height="220"></td>
+  <td><img src="/chart/greenhouse.png?t={{ cache_ts }}" alt="serra" width="350" height="220"></td>
 </tr>
 </table>
 

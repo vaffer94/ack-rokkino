@@ -60,6 +60,17 @@ def init_db():
     )
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS greenhouse_readings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            temperature REAL,
+            humidity REAL,
+            battery REAL
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS window_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp TEXT NOT NULL,
@@ -94,6 +105,18 @@ def insert_weather_reading(temperature, humidity, description, timestamp=None):
         VALUES (?, ?, ?, ?)
         """,
         (timestamp, temperature, humidity, description),
+    )
+    conn.commit()
+    conn.close()
+
+
+def insert_greenhouse_reading(temperature, humidity, battery=None, timestamp=None):
+    timestamp = timestamp or datetime.now(timezone.utc).isoformat()
+    conn = get_connection()
+    conn.execute(
+        "INSERT INTO greenhouse_readings (timestamp, temperature, humidity, battery)"
+        " VALUES (?, ?, ?, ?)",
+        (timestamp, temperature, humidity, battery),
     )
     conn.commit()
     conn.close()
@@ -160,7 +183,7 @@ def get_last_window_event():
 
 def get_latest_readings(table, limit=15):
     """Ultime `limit` letture, più recente per prima."""
-    if table not in ("sensor_readings", "weather_readings"):
+    if table not in ("sensor_readings", "weather_readings", "greenhouse_readings"):
         raise ValueError(f"Tabella sconosciuta: {table}")
     conn = get_connection()
     rows = conn.execute(
@@ -172,7 +195,7 @@ def get_latest_readings(table, limit=15):
 
 
 def get_readings(table, period="today"):
-    if table not in ("sensor_readings", "weather_readings", "pollen_readings"):
+    if table not in ("sensor_readings", "weather_readings", "pollen_readings", "greenhouse_readings"):
         raise ValueError(f"Tabella sconosciuta: {table}")
     if period not in PERIOD_DELTAS:
         raise ValueError(f"Periodo sconosciuto: {period}")

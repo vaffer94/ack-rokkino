@@ -10,3 +10,6 @@ arduino_secrets.h
 
 # Appunti locali con indirizzi e accessi (mai committare)
 *.local.md
+
+# Dati di Zigbee2MQTT (abbinamenti + chiave della rete Zigbee)
+server/zigbee2mqtt/

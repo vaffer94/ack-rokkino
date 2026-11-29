@@ -23,6 +23,8 @@
 <main class="grid">
   <div class="card"><canvas id="chart-temperature"></canvas></div>
   <div class="card"><canvas id="chart-humidity"></canvas></div>
+  <div class="card"><canvas id="chart-greenhouse"></canvas></div>
+  <div class="card"><canvas id="chart-greenhouse-vs-outside"></canvas></div>
   <div class="card"><canvas id="chart-pollen"></canvas></div>
   <div class="card"><canvas id="chart-gas"></canvas></div>
   <div class="card"><canvas id="chart-lux"></canvas></div>
@@ -35,6 +37,16 @@
         <table class="data-table" id="table-sensors">
           <thead>
             <tr><th>Orario</th><th>Temp (°C)</th><th>Umidità (%)</th><th>Gas</th><th>Lux</th><th>Allarme</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div>
+        <h3>Serra</h3>
+        <p id="greenhouse-battery" class="status"></p>
+        <table class="data-table" id="table-greenhouse">
+          <thead>
+            <tr><th>Orario</th><th>Temp (°C)</th><th>Umidità (%)</th></tr>
           </thead>
           <tbody></tbody>
         </table>
@@ -56,6 +68,8 @@
 const chartDefs = [
   { id: "chart-temperature", title: "Temperatura (°C)" },
   { id: "chart-humidity",    title: "Umidità (%)" },
+  { id: "chart-greenhouse",  title: "Serra — temperatura (°C, sinistra) e umidità (%, destra)" },
+  { id: "chart-greenhouse-vs-outside", title: "Serra ed esterno — temperatura (°C, sinistra) e umidità (%, destra)" },
   { id: "chart-pollen",      title: "Pollini — media giornaliera, ultimi 15 giorni (grani/m³)" },
   { id: "chart-gas",         title: "Gas MQ2 e allarme (almeno uno negli ultimi 10 min)" },
   { id: "chart-lux",         title: "Luminosità (lux)" },
@@ -326,6 +340,14 @@ function buildCharts() {
     ticks: { stepSize: 1, callback: v => v === 1 ? "ALTO" : v === 0 ? "BASSO" : "" },
     grid: { drawOnChartArea: false },
   };
+
+  // serra: °C a sinistra, % a destra (scale troppo diverse per un asse solo)
+  for (const id of ["chart-greenhouse", "chart-greenhouse-vs-outside"]) {
+    const scales = charts[id].options.scales;
+    scales.y = { position: "left", title: { display: true, text: "°C" } };
+    scales.y1 = { position: "right", title: { display: true, text: "%" },
+                  grid: { drawOnChartArea: false } };
+  }
 }
 
 function toPoints(rows, key) {
@@ -347,6 +369,30 @@ function updateCharts(data) {
       { label: "esterna", data: toPoints(data.weather, "humidity"),
         borderColor: "#74b816", backgroundColor: "#74b816", borderWidth: 2,
         borderDash: [6, 4], tension: 0.2 },
+    ],
+    "chart-greenhouse": [
+      { label: "temperatura", data: toPoints(data.greenhouse, "temperature"),
+        borderColor: "#c2255c", backgroundColor: "#c2255c", borderWidth: 2,
+        tension: 0.2, yAxisID: "y" },
+      { label: "umidità", data: toPoints(data.greenhouse, "humidity"),
+        borderColor: "#0c8599", backgroundColor: "#0c8599", borderWidth: 2,
+        tension: 0.2, yAxisID: "y1" },
+    ],
+    // serra continua, esterno tratteggiato; colori caldi = temperatura,
+    // freddi = umidità. Niente etichette: con 4 linee sarebbe illeggibile
+    "chart-greenhouse-vs-outside": [
+      { label: "temp. serra", data: toPoints(data.greenhouse, "temperature"),
+        borderColor: "#c2255c", backgroundColor: "#c2255c", borderWidth: 2,
+        tension: 0.2, yAxisID: "y" },
+      { label: "temp. esterna", data: toPoints(data.weather, "temperature"),
+        borderColor: "#e8590c", backgroundColor: "#e8590c", borderWidth: 2,
+        borderDash: [6, 4], tension: 0.2, yAxisID: "y" },
+      { label: "umidità serra", data: toPoints(data.greenhouse, "humidity"),
+        borderColor: "#0c8599", backgroundColor: "#0c8599", borderWidth: 2,
+        tension: 0.2, yAxisID: "y1" },
+      { label: "umidità esterna", data: toPoints(data.weather, "humidity"),
+        borderColor: "#1971c2", backgroundColor: "#1971c2", borderWidth: 2,
+        borderDash: [6, 4], tension: 0.2, yAxisID: "y1" },
     ],
     "chart-pollen": pollenSpecies.map(s => (
       { label: s.label,
@@ -374,7 +420,7 @@ function updateCharts(data) {
   // più lisciamento a prescindere dallo schermo. La larghezza reale del
   // grafico (diversa fra telefono e desktop) aggiunge poi un raggio minimo
   // perché le etichette non si sovrappongano, qualunque sia lo schermo
-  for (const id of ["chart-temperature", "chart-humidity", "chart-gas", "chart-lux"]) {
+  for (const id of ["chart-temperature", "chart-humidity", "chart-greenhouse", "chart-gas", "chart-lux"]) {
     const extraSmoothing = id === "chart-gas" ? 4 : 1;
     const canvasWidthPx = document.getElementById(id).clientWidth;
     for (const dataset of series[id]) {
@@ -414,6 +460,11 @@ const sensorCols = [
   { fmt: r => r.lux.toFixed(1) },
   { fmt: r => r.alarm_state === 1 ? "ALTO" : "BASSO" },
 ];
+const greenhouseCols = [
+  { fmt: r => formatDateTime(new Date(r.timestamp).getTime()) },
+  { fmt: r => r.temperature.toFixed(1) },
+  { fmt: r => r.humidity.toFixed(1) },
+];
 const weatherCols = [
   { fmt: r => formatDateTime(new Date(r.timestamp).getTime()) },
   { fmt: r => r.temperature.toFixed(1) },
@@ -434,6 +485,12 @@ async function loadLatest() {
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
     fillTable("table-sensors", data.sensors, sensorCols);
+    fillTable("table-greenhouse", data.greenhouse, greenhouseCols);
+    // batteria del sensore: basta l'ultimo valore noto, cambia lentamente
+    const withBattery = data.greenhouse.find(r => r.battery != null);
+    document.getElementById("greenhouse-battery").textContent = withBattery
+      ? `Batteria sensore: ${Math.round(withBattery.battery)}% (${formatDateTime(new Date(withBattery.timestamp).getTime())})`
+      : "Batteria sensore: nessun dato";
     fillTable("table-weather", data.weather, weatherCols);
   } catch (err) {
     console.error("Errore nel caricamento degli ultimi dati:", err);

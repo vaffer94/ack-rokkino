@@ -7,6 +7,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request
 
 import charts
 import db
+import greenhouse
 import weather
 import window_alert
 
@@ -72,6 +73,7 @@ def api_data():
         {
             "sensors": _downsample(db.get_readings("sensor_readings", period)),
             "weather": _downsample(db.get_readings("weather_readings", period)),
+            "greenhouse": _downsample(db.get_readings("greenhouse_readings", period)),
             # pollini: sempre max giornaliero degli ultimi 15 giorni,
             # indipendente dal periodo selezionato
             "pollen": db.get_daily_pollen(),
@@ -86,6 +88,7 @@ def api_latest():
         {
             "sensors": db.get_latest_readings("sensor_readings", limit),
             "weather": db.get_latest_readings("weather_readings", limit),
+            "greenhouse": db.get_latest_readings("greenhouse_readings", limit),
         }
     )
 
@@ -104,9 +107,11 @@ def kindle():
     sensors = db.get_readings("sensor_readings", "today")
     weather_rows = db.get_readings("weather_readings", "today")
     pollen_rows = db.get_readings("pollen_readings", "today")
+    greenhouse_rows = db.get_readings("greenhouse_readings", "today")
     last = sensors[-1] if sensors else None
     last_weather = weather_rows[-1] if weather_rows else None
     last_pollen = pollen_rows[-1] if pollen_rows else None
+    last_greenhouse = greenhouse_rows[-1] if greenhouse_rows else None
     return render_template(
         "kindle.html",
         last=last,
@@ -114,6 +119,8 @@ def kindle():
         weather=last_weather,
         weather_time=_format_local(last_weather["timestamp"]) if last_weather else None,
         pollen=last_pollen,
+        greenhouse=last_greenhouse,
+        greenhouse_time=_format_local(last_greenhouse["timestamp"]) if last_greenhouse else None,
         generated_at=datetime.now(TZ).strftime("%d/%m/%Y %H:%M"),
         metrics=list(charts.METRICS),
         cache_ts=int(time.time()),
@@ -139,6 +146,6 @@ if __name__ == "__main__":
     # In debug il reloader di Flask esegue app.py due volte (processo padre + figlio):
     # lo scheduler va avviato solo nel figlio, dove WERKZEUG_RUN_MAIN è settato
     if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
-        weather.start_scheduler()
+        greenhouse.start(weather.start_scheduler())
     # Sul Mac la porta 5000 è occupata da AirPlay Receiver: usare PORT=5001
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=debug)

@@ -10,8 +10,44 @@ services:
       - ./data:/app/data
     environment:
       - TZ=Europe/Rome
+      - MQTT_HOST=mosquitto
     # segreti (token Telegram, ecc.): file locale non committato,
     # vedi .env.example per i campi richiesti
     env_file:
       - .env
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  # "postino" dei messaggi tra Zigbee2MQTT e l'app Flask (solo rete interna)
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+
+  # parla con la chiavetta Zigbee (Sonoff ZBDongle-P) e pubblica i dati del
+  # sensore serra su MQTT; interfaccia web su :8080 per abbinare i sensori
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:latest
+    devices:
+      # percorso della chiavetta in server/.env (ls /dev/serial/by-id/)
+      - ${ZIGBEE_SERIAL_PORT:-/dev/ttyUSB0}:/dev/ttyUSB0
+    ports:
+      - "8080:8080"
+    volumes:
+      # abbinamenti e chiave della rete Zigbee: gitignorato, non committare
+      - ./zigbee2mqtt:/app/data
+    environment:
+      - TZ=Europe/Rome
+      # config da variabili d'ambiente: nessun file di config nel repo
+      - Z2M_ONBOARD_NO_SERVER=1
+      - ZIGBEE2MQTT_CONFIG_SERIAL_PORT=/dev/ttyUSB0
+      - ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER=zstack
+      - ZIGBEE2MQTT_CONFIG_MQTT_SERVER=mqtt://mosquitto
+      - ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED=true
+      - ZIGBEE2MQTT_CONFIG_FRONTEND_PORT=8080
+      - ZIGBEE2MQTT_CONFIG_HOMEASSISTANT_ENABLED=false
+    depends_on:
+      - mosquitto
     restart: unless-stopped

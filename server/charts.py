@@ -1,7 +1,7 @@
 """Generazione grafici PNG con matplotlib per la pagina Kindle.
 
 Grafici in bianco e nero, pensati per l'e-ink del Paperwhite.
-Dimensioni compatte: 4 grafici in griglia 2x2 devono stare in una schermata
+Dimensioni compatte: i grafici in griglia a 2 colonne devono stare in una schermata
 insieme alle tabelle dei valori attuali.
 """
 import io
@@ -27,6 +27,7 @@ METRICS = {
     "gas": ("Gas MQ2 e allarme", "gas"),
     "lux": ("Luminosità (lux)", "lux"),
     "pollen": ("Pollini, media giorno (grani/m³)", None),
+    "greenhouse": ("Serra", None),
 }
 
 POLLEN_DAYS = 15
@@ -86,6 +87,21 @@ def render_chart(metric):
         fig.savefig(buf, format="png")
         plt.close(fig)
         return buf.getvalue()
+    elif metric == "greenhouse":
+        times, temps = _series("greenhouse_readings", "temperature")
+        if temps:
+            has_data = True
+            _, hums = _series("greenhouse_readings", "humidity")
+            # scale diverse (°C ~0-40, % ~30-100): umidità sull'asse destro
+            ax.plot(times, temps, color="black", linewidth=1.5, label="temp. °C")
+            ax2 = ax.twinx()
+            ax2.plot(times, hums, color="black", linewidth=1.2,
+                     linestyle="--", label="umidità %")
+            ax2.tick_params(labelsize=7)
+            handles1, labels1 = ax.get_legend_handles_labels()
+            handles2, labels2 = ax2.get_legend_handles_labels()
+            ax.legend(handles1 + handles2, labels1 + labels2,
+                      fontsize=8, frameon=False)
     else:
         times, values = _series("sensor_readings", column)
         if values:

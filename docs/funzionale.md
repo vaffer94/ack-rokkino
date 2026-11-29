@@ -18,6 +18,7 @@ una dashboard consultabile da qualunque browser di casa.
 | Gas (fumo/GPL, valore grezzo MQ2) | Arduino | controllo ogni 10 s, invio ogni 10 min |
 | Meteo esterno (temperatura, umidità, cielo) | Open-Meteo, coordinate zona Bocconi | ogni 10 minuti |
 | Pollini (graminacee, betulla, ontano, artemisia, olivo, ambrosia) | Open-Meteo Air Quality | ogni ora |
+| Temperatura e umidità della **serra** | Termometro Zigbee Sonoff IP65 → chiavetta sul Raspberry | salvato ogni 30 minuti |
 
 In parallelo, l'Arduino continua a fare quello che faceva già prima di questo
 progetto: invio a ThingSpeak ogni 20 secondi e log su microSD (ora ogni 10
@@ -36,6 +37,9 @@ Pensata per restare sempre aperta sul Paperwhite come "quadro di controllo":
 - il grafico **pollini** è diverso dagli altri: mostra la **media giornaliera
   degli ultimi 15 giorni** (un punto al giorno) per graminacee, betulla e
   ambrosia — serve a capire come sta andando la stagione, non l'ora per ora;
+- una riga **Serra** con temperatura e umidità dell'ultima lettura, e un
+  grafico serra (temperatura continua con la scala a sinistra, umidità
+  tratteggiata con la scala a destra);
 - tutto è dimensionato per stare **in una sola schermata** del Paperwhite.
 
 ## La dashboard (`/dashboard`)
@@ -46,13 +50,22 @@ Per Mac e telefono, interattiva:
 - selettore periodo **Oggi / Settimana / Mese** (vale per tutti i grafici
   tranne i pollini, che restano sui 15 giorni);
 - il grafico pollini mostra tutte e 6 le specie;
+- **due grafici della serra**:
+  - **Serra**: temperatura e umidità della serra, con le etichette dei valori;
+  - **Serra ed esterno**: 4 linee, continue per la serra e tratteggiate per
+    il meteo esterno. Serve a vedere se la serra segue l'esterno (per esempio
+    se scalda più in fretta col sole). Questo grafico non ha etichette, per
+    non affollarlo: il valore si vede toccando la linea;
 - oltre alla linea, sui grafici compaiono pallini con il **valore numerico**
   sui massimi/minimi locali e sull'ultima misura, sempre visibili (non solo
   al passaggio del mouse); quanti punti vengono etichettati si adatta alla
   larghezza dello schermo per restare leggibile — su telefono la densità è
   **ancora in via di aggiustamento**, non del tutto soddisfacente;
-- in fondo alla pagina, due tabelle con le **ultime letture grezze**
-  (sensori interni e meteo esterno), sempre le più recenti disponibili
+- in fondo alla pagina, tre tabelle con le **ultime letture grezze**
+  (sensori interni, serra e meteo esterno); sopra la tabella della serra c'è
+  la **batteria del sensore** (ultimo valore noto, in percentuale). Quando
+  scende **sotto il 15%** arriva una notifica Telegram, una volta sola: si
+  riattiva solo dopo che la batteria è tornata sopra il 30% (pile cambiate), sempre le più recenti disponibili
   indipendentemente dal periodo scelto sopra;
 - si aggiorna da sola ogni 5 minuti.
 

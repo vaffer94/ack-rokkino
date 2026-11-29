@@ -3,3 +3,4 @@ requests
 matplotlib
 apscheduler
 tzdata
+paho-mqtt>=2
